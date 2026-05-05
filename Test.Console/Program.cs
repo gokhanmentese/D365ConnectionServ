@@ -7,7 +7,7 @@ namespace Test.Console
     {
         static void Main(string[] args)
         {
-            var crmServiceSingleton = CrmServiceSingleton.GetService();
+            var crmServiceSingleton = CrmServiceSingleton.GetOnPremService();
             var crmService = crmServiceSingleton.OrganizationService;
 
             WhoAmIRequest request = new WhoAmIRequest();
