@@ -22,31 +22,38 @@ namespace CrmService.CrmHelper
             get { return _controlID; }
         }
 
-        private CrmServiceSingleton(Guid controlID)
+        private CrmServiceSingleton(Guid controlID, IOrganizationService organizationService)
         {
-            _organizationService = GetCrmServiceAppUser();
+            _organizationService = organizationService;
             _controlID = controlID;
         }
 
         public static CrmServiceSingleton GetService()
         {
-            try
+            if (_serviceInstance == null)
             {
-                if (_serviceInstance == null)
+                lock (_lockObject)
                 {
-                    lock (_lockObject)
-                    {
-                        if (_serviceInstance == null)
-                            _serviceInstance = new CrmServiceSingleton(Guid.NewGuid());
-                    }
+                    if (_serviceInstance == null)
+                        _serviceInstance = new CrmServiceSingleton(Guid.NewGuid(), GetCrmServiceAppUser());
                 }
+            }
 
-                return _serviceInstance;
-            }
-            catch (Exception ex)
+            return _serviceInstance;
+        }
+
+        public static CrmServiceSingleton GetOnPremService()
+        {
+            if (_serviceInstance == null)
             {
-                throw ex;
+                lock (_lockObject)
+                {
+                    if (_serviceInstance == null)
+                        _serviceInstance = new CrmServiceSingleton(Guid.NewGuid(), GetCrmServiceOnPremUser());
+                }
             }
+
+            return _serviceInstance;
         }
 
         private static IOrganizationService GetCrmServiceAppUser()
@@ -57,17 +64,50 @@ namespace CrmService.CrmHelper
                 var clientId = appKeys.GetClientId;
                 var clientSecret = appKeys.GetClientSecret;
 
-                var _CrmConnectionString = $@"AuthType=ClientSecret;url={organizationUri};ClientId={clientId};ClientSecret={clientSecret}";
-                CrmServiceClient crmConn = new CrmServiceClient(_CrmConnectionString);
-                // var svcContext = new XrmSvc(crmConn);
+                var crmConnectionString = $@"AuthType=ClientSecret;Url={organizationUri};ClientId={clientId};ClientSecret={clientSecret}";
+                CrmServiceClient crmConn = new CrmServiceClient(crmConnectionString);
 
-                var organizationService = crmConn.OrganizationWebProxyClient != null ? crmConn.OrganizationWebProxyClient : (IOrganizationService)crmConn.OrganizationServiceProxy;
+                var organizationService = crmConn.OrganizationWebProxyClient != null
+                    ? (IOrganizationService)crmConn.OrganizationWebProxyClient
+                    : crmConn.OrganizationServiceProxy;
 
                 return organizationService;
             }
             catch (Exception ex)
             {
-                throw ex;
+                throw;
+            }
+        }
+
+        // YENİ METOT: Dynamics 365 On-Premise v9 username/password ile bağlantı
+        private static IOrganizationService GetCrmServiceOnPremUser()
+        {
+            try
+            {
+                var organizationUri = appKeys.GetOnPremOrganizationUri;   // örn: http://crmserver/OrgName/XRMServices/2011/Organization.svc
+                var domain = appKeys.GetOnPremDomain;                     // örn: CONTOSO
+                var username = appKeys.GetOnPremUsername;                 // örn: crmuser
+                var password = appKeys.GetOnPremPassword;                 // örn: 123456
+
+                var crmConnectionString =
+                    $@"AuthType=AD;Url={organizationUri};Domain={domain};Username={username};Password={password}";
+
+                CrmServiceClient crmConn = new CrmServiceClient(crmConnectionString);
+
+                if (!crmConn.IsReady)
+                {
+                    throw new Exception("CRM On-Prem bağlantısı kurulamadı. Detay: " + crmConn.LastCrmError);
+                }
+
+                var organizationService = crmConn.OrganizationWebProxyClient != null
+                    ? (IOrganizationService)crmConn.OrganizationWebProxyClient
+                    : crmConn.OrganizationServiceProxy;
+
+                return organizationService;
+            }
+            catch (Exception ex)
+            {
+                throw;
             }
         }
 
